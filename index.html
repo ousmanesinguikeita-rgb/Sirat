@@ -36,7 +36,8 @@ summary{padding:8px 0;font-weight:600;cursor:pointer}
 <h1>Sirat 🌙</h1>
 <div class="mu" id="date"></div>
 <section id="home" class="act">
-<div class="card"><h2>Horaires de prière</h2><select id="city" class="full"></select><div id="times"></div><p id="qibla"></p><div class="mu">Horaires calculés (Fajr 16°, Isha 15°, ajustement pour les hautes latitudes). Ils peuvent différer de ceux de votre mosquée, surtout en été dans le nord.</div></div>
+<div class="card"><h2>Horaires de prière</h2><select id="city" class="full" aria-label="Ville"></select><button id="geo" class="full">📍 Ma position</button>
+<input id="find" class="full" placeholder="Chercher une ville du monde" style="font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px"><button id="go" class="full">🔎 Chercher</button><div id="res"></div><select id="method" class="full" aria-label="Méthode de calcul"></select><div id="times"></div><p id="qibla"></p><div class="mu">Horaires calculés selon la méthode choisie, avec ajustement pour les hautes latitudes (Asr : ombre égale à un objet). Ils peuvent différer de ceux de votre mosquée, surtout en été dans le nord.</div></div>
 <div class="card"><h2>Mes prières du jour</h2><progress id="pp" max="5" value="0"></progress><div id="prayers"></div></div>
 <div class="card"><h2>Mon bilan</h2><div id="stats"></div></div>
 <div class="card"><h2>Hadith du jour</h2><p id="hadith"></p><div class="mu" id="ref"></div></div>
@@ -80,21 +81,38 @@ $('date').textContent=add(0).toLocaleDateString('fr-FR',{weekday:'long',day:'num
 const tabs=[['home','🕌 Accueil'],['quran','📖 Coran'],['adhkar','🤲 Adhkar'],['learn','🎓 Leçons'],['cal','🗓 Calendrier']];
 tabs.forEach(([id,n],i)=>el($('nav'),n,i?'':'on',e=>{document.querySelectorAll('section').forEach(s=>s.className=s.id==id?'act':'');[...$('nav').children].forEach(b=>b.className=b==e.currentTarget?'on':'');$('au').pause();hush();scrollTo(0,0)}));
 
-const C=[['Saint-Pétersbourg',59.93,30.34,3],['Moscou',55.76,37.62,3],['Conakry',9.64,-13.58,0]];
-C.forEach((c,i)=>$('city').add(new Option(c[0],i)));$('city').value=S.c||0;
-function times(){const[,lat,lng,tz]=C[$('city').value],R=Math.PI/180,n=add(0);
-const D=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate(),12)/864e5-10957.5;
+const C=[['Saint-Pétersbourg',59.93,30.34,'Europe/Moscow'],['Moscou',55.76,37.62,'Europe/Moscow'],['Conakry',9.64,-13.58,'Africa/Conakry'],['La Mecque',21.42,39.83,'Asia/Riyadh'],['Médine',24.47,39.61,'Asia/Riyadh'],['Dakar',14.72,-17.47,'Africa/Dakar'],['Bamako',12.64,-8,'Africa/Bamako'],['Abidjan',5.35,-4.01,'Africa/Abidjan'],['Casablanca',33.57,-7.59,'Africa/Casablanca'],['Alger',36.75,3.06,'Africa/Algiers'],['Le Caire',30.04,31.24,'Africa/Cairo'],['Istanbul',41.01,28.98,'Europe/Istanbul'],['Dubaï',25.2,55.27,'Asia/Dubai'],['Jakarta',-6.21,106.85,'Asia/Jakarta'],['Paris',48.86,2.35,'Europe/Paris'],['Bruxelles',50.85,4.35,'Europe/Brussels'],['Londres',51.51,-.13,'Europe/London'],['Montréal',45.5,-73.57,'America/Toronto'],['New York',40.71,-74.01,'America/New_York']];
+const BASE=C.length;S.locs=S.locs||[];C.push(...S.locs);
+const fill=()=>{$('city').options.length=0;C.forEach((c,i)=>$('city').add(new Option(c[0],i)))};fill();$('city').value=C[S.c]?S.c:0;
+const M=[['Méthode : Fajr 16°, Isha 15°',16,15],['Ligue islamique mondiale (18°, 17°)',18,17],['Égypte (19,5°, 17,5°)',19.5,17.5],['Umm al-Qura (18,5°, Isha +90 min)',18.5,0],['Amérique du Nord, ISNA (15°, 15°)',15,15]];
+M.forEach((m,i)=>$('method').add(new Option(m[0],i)));$('method').value=M[S.m]?S.m:0;
+const off=(tz,d)=>{const p={};new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}).formatToParts(d).forEach(x=>p[x.type]=+x.value);return Math.round((Date.UTC(p.year,p.month-1,p.day,p.hour%24,p.minute)-d)/9e5)/4};
+function times(){const[,lat,lng,zone]=C[$('city').value],[,fa,ia]=M[$('method').value],R=Math.PI/180,now=new Date(),loc=new Date(+now+off(zone,now)*36e5);
+const day=Date.UTC(loc.getUTCFullYear(),loc.getUTCMonth(),loc.getUTCDate(),12),tz=off(zone,new Date(day)),D=day/864e5-10957.5;
 const g=(357.529+.98560028*D)*R,q=280.459+.98564736*D,L=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=(23.439-36e-8*D)*R;
 const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L))/R/15,dec=Math.asin(Math.sin(e)*Math.sin(L));
-let eq=((q/15-ra)%24+36)%24-12;
+const eq=((q/15-ra)%24+36)%24-12;
 const noon=12+tz-lng/15-eq,T=a=>Math.acos((Math.sin(a)-Math.sin(lat*R)*Math.sin(dec))/(Math.cos(lat*R)*Math.cos(dec)))/R/15;
 const sun=T(-.833*R),rise=noon-sun,set=noon+sun,night=24-2*sun;
 const tw=a=>{const d=T(-a*R)-sun,m=a/60*night;return d<=m?d:m};
-const list=[['Fajr',rise-tw(16)],['Lever du soleil',rise],['Dhuhr',noon+1/60],['Asr',noon+T(Math.atan(1/(1+Math.tan(Math.abs(lat*R-dec)))))],['Maghrib',set],['Isha',set+tw(15)]];
-$('times').textContent='';list.forEach(([a,h])=>{const m=Math.round((h+24)%24*60)%1440;row($('times'),a,String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0'))});
+$('times').textContent='';
+if(sun>0&&sun<12){const list=[['Fajr',rise-tw(fa)],['Lever du soleil',rise],['Dhuhr',noon+1/60],['Asr',noon+T(Math.atan(1/(1+Math.tan(Math.abs(lat*R-dec)))))],['Maghrib',set],['Isha',set+(ia?tw(ia):1.5)]];
+list.forEach(([a,h])=>{const m=Math.round((h+48)%24*60)%1440;row($('times'),a,Number.isFinite(h)?String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0'):'—')})}
+else tx($('times'),'Le soleil ne se lève pas ou ne se couche pas ici aujourd\'hui : suivez l\'avis d\'une mosquée ou d\'une ville voisine.','mu');
 const dl=(39.8262-lng)*R,qb=(Math.atan2(Math.sin(dl),Math.cos(lat*R)*Math.tan(21.4225*R)-Math.sin(lat*R)*Math.cos(dl))/R+360)%360;
 $('qibla').textContent='🧭 Qibla : '+Math.round(qb)+'° depuis le nord, dans le sens des aiguilles d\'une montre.'}
-$('city').onchange=()=>{S.c=$('city').value;save();times()};times();
+$('city').onchange=()=>{S.c=$('city').value;save();times()};$('method').onchange=()=>{S.m=$('method').value;save();times()};
+function use(c){S.locs=[c,...S.locs.filter(x=>x[0]!=c[0])].slice(0,10);C.splice(BASE,C.length,...S.locs);fill();$('city').value=BASE;S.c=BASE;save();$('res').textContent='';times()}
+const info=t=>{$('res').textContent='';tx($('res'),t,'mu')};
+$('geo').onclick=()=>{if(!navigator.geolocation)return info('Position non disponible sur ce navigateur.');info('Recherche de votre position…');
+navigator.geolocation.getCurrentPosition(p=>use(['Ma position',p.coords.latitude,p.coords.longitude,Intl.DateTimeFormat().resolvedOptions().timeZone]),()=>info('Position refusée ou indisponible. Cherchez plutôt votre ville.'),{timeout:15000})};
+async function search(){const n=$('find').value.trim();if(n.length<2)return info('Tapez au moins 2 lettres.');info('Recherche…');
+try{const r=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=fr&name='+encodeURIComponent(n))).json();
+if(!r.results)return info('Aucune ville trouvée.');$('res').textContent='';
+r.results.filter(x=>x.timezone).forEach(x=>{const label=[x.name,x.admin1,x.country].filter(Boolean).join(', ');el($('res'),label,'full',()=>use([label,x.latitude,x.longitude,x.timezone]))});
+tx($('res'),'Recherche : Open-Meteo, données GeoNames.','mu')}catch(e){info('Recherche impossible : vérifiez Internet.')}}
+$('go').onclick=search;$('find').onkeydown=e=>{if(e.key=='Enter')search()};
+times();
 
 const P=['Fajr','Dhuhr','Asr','Maghrib','Isha'];
 const done=k=>(S.p[k]||[]).filter(Boolean).length;
